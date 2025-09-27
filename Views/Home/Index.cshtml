@@ -1,0 +1,26 @@
+﻿@{
+    ViewData["Title"] = "Home";
+}
+
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card shadow-sm border-0">
+            <div class="card-body text-center p-5">
+                <h1 class="card-title mb-4 text-primary">Google Maps Location Finder</h1>
+                <p class="lead text-muted mb-4">Enter an address, city, or landmark to see it pinpointed on an interactive map.</p>
+
+                <form asp-action="ShowMap" method="post" class="d-flex justify-content-center">
+                    <div class="input-group w-75">
+                        <input type="text" name="address" class="form-control form-control-lg" placeholder="e.g., Eiffel Tower, Paris or 1600 Amphitheatre Parkway, CA" required />
+                        <button type="submit" class="btn btn-primary btn-lg">Show on Map</button>
+                    </div>
+                </form>
+
+                @if (ViewBag.Error != null)
+                {
+                    <div class="alert alert-danger mt-4">@ViewBag.Error</div>
+                }
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,185 @@
+﻿@using Newtonsoft.Json; <!-- For safe JS serialization -->
+
+@{
+    ViewData["Title"] = "Map";
+    
+    // Safe defaults and validation
+    double lat = ViewBag.Latitude != null ? Convert.ToDouble(ViewBag.Latitude) : 40.7128; // New York default
+    double lng = ViewBag.Longitude != null ? Convert.ToDouble(ViewBag.Longitude) : -74.0060;
+    string address = ViewBag.Address?.ToString() ?? "Default Location";
+    string apiKey = ViewBag.ApiKey?.ToString() ?? "";
+}
+
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-primary text-white">
+                <h3 class="mb-0">Map for: @address</h3>
+            </div>
+            <div class="card-body p-0">
+                @if (!string.IsNullOrEmpty(apiKey))
+                {
+                    <div id="map" style="height: 500px; width: 100%; background: #f0f0f0;"></div>
+                }
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-4">
+        <div class="card shadow-sm border-0 h-100">
+            <div class="card-body">
+                <h5 class="card-title text-primary mb-3">Location Details</h5>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item px-0 border-0">
+                        <div class="d-flex justify-content-between">
+                            <span class="text-muted">Address:</span>
+                            <strong>@address</strong>
+                        </div>
+                    </li>
+                    <li class="list-group-item px-0 border-0">
+                        <div class="d-flex justify-content-between">
+                            <span class="text-muted">Latitude:</span>
+                            <strong>@lat.ToString("F4")</strong>
+                        </div>
+                    </li>
+                    <li class="list-group-item px-0 border-0">
+                        <div class="d-flex justify-content-between">
+                            <span class="text-muted">Longitude:</span>
+                            <strong>@lng.ToString("F4")</strong>
+                        </div>
+                    </li>
+                </ul>
+                
+                <hr class="my-4">
+                
+                <div class="text-center">
+                    <a asp-action="Index" class="btn btn-outline-primary w-100">
+                        Search Another Address
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(apiKey))
+{
+    <!-- Google Maps JavaScript - Full fixed script with error handling -->
+    <script>
+        // Debug: Log Razor-rendered values to verify escaping (remove after testing)
+        console.log('Razor Debug - Lat:', @lat);
+        console.log('Razor Debug - Lng:', @lng);
+        console.log('Razor Debug - Address:', '@address');
+        console.log('Razor Debug - ApiKey length:', '@apiKey'.length); // Don't log full key for security
+
+        // Safely define initMap using JSON-serialized values (prevents escaping issues)
+        window.initMap = function() {
+            console.log('initMap function called'); // Confirm callback fires
+            
+            // Use JSON to safely embed values (handles quotes, escapes, etc.)
+            var center = { 
+                lat: @Json.Serialize(lat),  // Outputs: 40.7128 (number)
+                lng: @Json.Serialize(lng)   // Outputs: -74.0060 (number)
+            };
+            
+            var escapedAddress = @Json.Serialize(address); // Outputs: "O'Brien's" (properly escaped string)
+
+            var mapOptions = {
+                zoom: 14,
+                center: center,
+                mapTypeId: 'roadmap'  // String to avoid constant loading issues
+            };
+
+            try {
+                var mapDiv = document.getElementById('map');
+                if (!mapDiv) {
+                    throw new Error('Map container element not found in DOM');
+                }
+
+                console.log('Creating map with options:', mapOptions);
+                
+                var map = new google.maps.Map(mapDiv, mapOptions);
+                
+                var marker = new google.maps.Marker({
+                    position: center,
+                    map: map,
+                    title: escapedAddress  // Now safely escaped
+                });
+                
+                console.log('Map and marker created successfully for address:', escapedAddress);
+                
+                // Optional: Add info window on click for better UX
+                var infoWindow = new google.maps.InfoWindow({
+                    content: '<div style="padding: 10px;"><strong>' + escapedAddress + '</strong><br>' +
+                             'Lat: ' + center.lat.toFixed(4) + ', Lng: ' + center.lng.toFixed(4) + '</div>'
+                });
+                
+                marker.addListener('click', function() {
+                    infoWindow.open(map, marker);
+                });
+                
+            } catch (error) {
+                console.error('Map initialization error:', error);
+                var mapDiv = document.getElementById('map');
+                if (mapDiv) {
+                    mapDiv.style.backgroundColor = '#ffebee';
+                    mapDiv.innerHTML = '<div class="p-4 text-center text-danger"><strong>Map failed to load:</strong><br>' +
+                        (error.message || 'Unknown error') + 
+                        '<br><small class="text-muted">Open browser console (F12) for details. Check API key and network.</small></div>';
+                }
+            }
+        };
+
+        // Handle API authentication failures
+        window.gm_authFailure = function() {
+            console.error('Google Maps API key authentication failed');
+            var mapDiv = document.getElementById('map');
+            if (mapDiv) {
+                mapDiv.innerHTML = '<div class="p-4 text-center text-danger"><strong>API Error:</strong><br>' +
+                    'Invalid or restricted API key.<br>' +
+                    '<small class="text-muted">Check Google Cloud Console: Enable Maps JavaScript API, add billing, and allow localhost referrers.</small></div>';
+            }
+        };
+    </script>
+
+    <!-- Google Maps API script - loads async and calls initMap -->
+    <script async defer
+        src="https://maps.googleapis.com/maps/api/js?key=@apiKey&callback=initMap&libraries=geometry&loading=async">
+    </script>
+    
+    <!-- Fallback: If script fails to load, show message after a delay -->
+    <script>
+        setTimeout(function() {
+            if (typeof google === 'undefined' || typeof google.maps === 'undefined') {
+                console.error('Google Maps library failed to load');
+                var mapDiv = document.getElementById('map');
+                if (mapDiv) {
+                    mapDiv.innerHTML = '<div class="p-4 text-center text-danger">' +
+                        '<strong>Google Maps script failed to load.</strong><br>' +
+                        '<small class="text-muted">Check network, API key, or ad blockers.</small></div>';
+                }
+            }
+        }, 5000); // Check after 5 seconds
+    </script>
+}
+else
+{
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <div class="card shadow-sm border-0">
+                <div class="card-body text-center p-5">
+                    <h4 class="text-danger mb-3">Configuration Error</h4>
+                    <p class="text-muted">Google Maps API key is missing or empty.</p>
+                    <p>Add it to <code>appsettings.json</code>:</p>
+                    <pre class="bg-light p-3 rounded">{
+  "GoogleMaps": { 
+    "ApiKey": "your_actual_key_here" 
+  }
+}</pre>
+                    <p class="text-muted">Also ensure it's enabled in <a href="https://console.cloud.google.com/" target="_blank" class="text-primary">Google Cloud Console</a>.</p>
+                    <a asp-action="Index" class="btn btn-outline-primary mt-3">← Back to Home</a>
+                </div>
+            </div>
+        </div>
+    </div>
+}
